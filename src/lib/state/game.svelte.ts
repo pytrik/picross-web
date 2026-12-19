@@ -48,6 +48,8 @@ export class Game implements BoardModel {
 
   #history = new History();
   #stroke: Map<number, number> | null = null;
+  /** The board as it was when the stroke began. */
+  #strokeBoard: Uint8Array | null = null;
   #saveTimer: ReturnType<typeof setTimeout> | null = null;
   #storage: KV | null;
   #onSolved: () => void;
@@ -121,7 +123,9 @@ export class Game implements BoardModel {
   // --- editing ---------------------------------------------------------------
 
   beginStroke(): void {
-    if (!this.solved) this.#stroke = new Map();
+    if (this.solved) return;
+    this.#stroke = new Map();
+    this.#strokeBoard = this.board;
   }
 
   /** Sets one cell inside the current stroke (no-op outside a stroke). */
@@ -137,14 +141,16 @@ export class Game implements BoardModel {
     }
   }
 
-  /** Reverts the current stroke without an undo step (SPEC §6.3). */
+  /**
+   * Reverts the current stroke without an undo step (SPEC §6.3). Restores the
+   * same array, so `board` only changes identity when a move is made (shown
+   * mistakes rely on that: a pinch must not dismiss them, SPEC §6.5).
+   */
   cancelStroke(): void {
     const stroke = this.#stroke;
     this.#stroke = null;
     if (!stroke || stroke.size === 0) return;
-    const next = this.board.slice();
-    for (const [index, before] of stroke) next[index] = before;
-    this.board = next;
+    this.board = this.#strokeBoard!;
     this.#scheduleSave();
   }
 
@@ -227,6 +233,22 @@ export class Game implements BoardModel {
     this.checks++;
     this.#scheduleSave();
     return wrongCells(this.def, this.board);
+  }
+
+  /**
+   * Resets every cell contradicting the solution to unknown (SPEC §6.5), as
+   * one undo step; returns how many. It reveals what a check does, so it
+   * counts as one. No auto-X: this is not a stroke.
+   */
+  clearMistakes(): number {
+    if (this.solved) return 0;
+    const cells = this.check();
+    if (cells.length === 0) return 0;
+    const before = cells.map((i) => this.board[i]!);
+    const after = cells.map(() => UNKNOWN);
+    this.#history.push({ cells, before, after });
+    this.#apply(cells, after);
+    return cells.length;
   }
 
   /**

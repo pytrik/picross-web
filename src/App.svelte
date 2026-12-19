@@ -31,8 +31,10 @@
   let game = $state.raw<Game | null>(null);
   let activeColor = $state(1);
   let xMode = $state(false);
-  let wrong = $state.raw(new Set<number>());
-  let wrongTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Mistakes on show, and the board they were found on (SPEC §6.5). */
+  let found = $state.raw<{ cells: Set<number>; board: Uint8Array } | null>(null);
+  // Every move replaces the board array, which dismisses them.
+  const wrong = $derived(found && found.board === game?.board ? found.cells : new Set<number>());
   let hint = $state.raw<{ line: LineRef; cell: number } | null>(null);
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -83,7 +85,7 @@
     zoom = 1;
     activeColor = 1;
     xMode = false;
-    wrong = new Set();
+    found = null;
     hint = null;
     if (document.visibilityState === 'visible') next.resume();
   }
@@ -216,17 +218,23 @@
 
   // --- actions ---------------------------------------------------------------
 
+  const mistakes = (n: number) => `${n} ${n === 1 ? 'mistake' : 'mistakes'}`;
+
   function showWrong(cells: number[]) {
-    clearTimeout(wrongTimer);
-    wrong = new Set(cells);
-    wrongTimer = setTimeout(() => (wrong = new Set()), 2000);
+    found = game && cells.length > 0 ? { cells: new Set(cells), board: game.board } : null;
   }
 
   function check() {
     if (!game || game.solved) return;
     const cells = game.check();
     showWrong(cells);
-    if (cells.length === 0) showToast('No mistakes so far.');
+    showToast(cells.length === 0 ? 'No mistakes so far.' : `Found ${mistakes(cells.length)}.`);
+  }
+
+  function clearMistakes() {
+    if (!game || game.solved) return;
+    const n = game.clearMistakes();
+    showToast(n === 0 ? 'No mistakes so far.' : `Cleared ${mistakes(n)}.`);
   }
 
   /** SPEC §6.9. The toast says in words what the highlight shows. */
@@ -261,7 +269,7 @@
     if (!game) return;
     if (!(await showConfirm('Clear the board and timer for this puzzle?'))) return;
     game.restart();
-    wrong = new Set();
+    found = null;
     hint = null;
   }
 
@@ -422,6 +430,9 @@
       <button class="secondary" onclick={() => game?.undo()} disabled={!game.canUndo || game.solved} title="Undo (Ctrl+Z)">Undo</button>
       <button class="secondary" onclick={() => game?.redo()} disabled={!game.canRedo || game.solved} title="Redo (Ctrl+Y)">Redo</button>
       <button class="secondary" onclick={check} disabled={game.solved} title="Highlight mistakes">Check</button>
+      <button class="secondary" onclick={clearMistakes} disabled={game.solved} title="Reset every wrong cell to unknown (undoable)"
+        >Clear mistakes</button
+      >
       <button class="secondary" onclick={useHint} disabled={game.solved} title="Fill one cell line logic forces (H)">Hint</button>
       <button class="secondary" onclick={restart} title="Clear the board">Restart</button>
     </div>
@@ -462,6 +473,7 @@
       {hint}
       {bg}
       showErrors={settings.showErrors}
+      lineTotals={settings.lineTotals}
     />
   {/key}
 {:else if !generating}
@@ -499,6 +511,7 @@
   bind:theme={settings.theme}
   bind:showErrors={settings.showErrors}
   bind:autoX={settings.autoX}
+  bind:lineTotals={settings.lineTotals}
 />
 <RecentDialog
   bind:this={recentDialog}

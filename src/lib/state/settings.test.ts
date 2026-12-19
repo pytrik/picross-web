@@ -29,6 +29,7 @@ test('out-of-range and wrong-typed values are clamped or replaced', () => {
       theme: 'neon',
       showErrors: 'yes',
       autoX: 1,
+      lineTotals: 'both',
       difficulty: 'brutal',
       style: 'cubist',
     }),
@@ -42,12 +43,14 @@ test('out-of-range and wrong-typed values are clamped or replaced', () => {
   assert.equal(s.theme, 'system');
   assert.equal(s.showErrors, true);
   assert.equal(s.autoX, false);
+  assert.equal(s.lineTotals, 'off');
 });
 
 test('assist options load when set', () => {
-  const s = loadSettings(storageWith({ showErrors: false, autoX: true }));
+  const s = loadSettings(storageWith({ showErrors: false, autoX: true, lineTotals: 'slack' }));
   assert.equal(s.showErrors, false);
   assert.equal(s.autoX, true);
+  assert.equal(s.lineTotals, 'slack');
 });
 
 test('settings round-trip', () => {

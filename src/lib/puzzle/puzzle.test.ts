@@ -10,7 +10,7 @@ import {
   toBase64Url,
   unpackValues,
 } from './codec.ts';
-import { boardSatisfies, completedRuns, computeClues, lineClue } from './clues.ts';
+import { boardSatisfies, completedRuns, computeClues, lineClue, minimumLength } from './clues.ts';
 import { generate, generatePuzzle, mulberry32 } from './generator.ts';
 import { isolatedShare } from './styles.ts';
 import { findHint } from './hint.ts';
@@ -374,4 +374,13 @@ test('every style meets every target difficulty (style may fall back to Random)'
 test('isolatedShare counts filled cells without a filled 4-neighbour', () => {
   assert.equal(isolatedShare(3, 3, [1, 0, 1, 0, 0, 0, 1, 1, 0]), 2 / 4);
   assert.equal(isolatedShare(2, 2, [0, 0, 0, 0]), 0);
+});
+
+test('minimumLength needs gaps only between neighbors of the same color', () => {
+  const min = (line: string) => minimumLength(lineClue([...line].map((ch) => (ch === '.' ? 0 : Number(ch)))));
+  assert.equal(min('.....'), 0);
+  assert.equal(min('11...'), 2);
+  assert.equal(min('11..1..111'), 8);
+  assert.equal(min('11..2..111'), 6, 'different colors may touch');
+  assert.equal(min('1.1.22.2.1'), 3 + 4 + 1);
 });

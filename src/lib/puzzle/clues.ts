@@ -36,6 +36,14 @@ export function sameClue(a: Clue, b: Clue): boolean {
   return a.length === b.length && a.every((run, i) => run.len === b[i]!.len && run.color === b[i]!.color);
 }
 
+/**
+ * Fewest cells a clue can take up: its runs plus the gaps it requires, which
+ * are only between neighbors of the same color (SPEC §6.5, line totals).
+ */
+export function minimumLength(clue: Clue): number {
+  return clue.reduce((sum, run, i) => sum + run.len + (i > 0 && clue[i - 1]!.color === run.color ? 1 : 0), 0);
+}
+
 /** Board line → solution-like line (unknown and X both count as empty). */
 const filledOnly = (line: ArrayLike<number>) =>
   Array.from(line, (v) => (v === MARK_X ? 0 : v));

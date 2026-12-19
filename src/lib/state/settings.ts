@@ -6,6 +6,10 @@ import { readJson, writeJson, type KV } from './storage.ts';
 
 export type Theme = 'system' | 'light' | 'dark';
 
+/** Number shown next to each clue (SPEC §6.5). */
+export const LINE_TOTALS = ['off', 'sum', 'slack'] as const;
+export type LineTotals = (typeof LINE_TOTALS)[number];
+
 /** Last-used generator options + UI prefs (SPEC §7.3). */
 export interface Settings {
   width: number;
@@ -24,6 +28,8 @@ export interface Settings {
   showErrors: boolean;
   /** X the rest of a line once its fills match the clue (SPEC §6.5). */
   autoX: boolean;
+  /** Show each line's minimum length or slack (SPEC §6.5). */
+  lineTotals: LineTotals;
 }
 
 /** The size and palette part of the settings, shared with the editor draft (SPEC §6.10). */
@@ -41,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   showErrors: true,
   autoX: false,
+  lineTotals: 'off',
 };
 
 export const MIN_DENSITY = 0.4;
@@ -75,6 +82,7 @@ export function loadSettings(storage: KV | null): Settings {
     theme: s.theme === 'light' || s.theme === 'dark' ? s.theme : 'system',
     showErrors: typeof s.showErrors === 'boolean' ? s.showErrors : d.showErrors,
     autoX: typeof s.autoX === 'boolean' ? s.autoX : d.autoX,
+    lineTotals: LINE_TOTALS.includes(s.lineTotals as LineTotals) ? (s.lineTotals as LineTotals) : d.lineTotals,
   };
 }
 

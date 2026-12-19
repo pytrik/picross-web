@@ -1,3 +1,5 @@
+import { contrast } from '../../src/lib/ui/format.ts';
+import { PALETTES } from '../../src/lib/puzzle/palettes.ts';
 import { boardValues, cell, cells, clickCell, currentPuzzle, expect, gotoPuzzle, openNewPuzzleDialog, solve, test } from './helpers.ts';
 
 const X = 255;
@@ -308,4 +310,150 @@ test('style: Symmetric generates a mirror-symmetric puzzle and is remembered', a
 
   await openNewPuzzleDialog(page);
   await expect(dialog.getByRole('radio', { name: 'Symmetric' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('mistakes are counted and stay marked until the next move', async ({ page }) => {
+  await gotoPuzzle(page, SMALL);
+  const check = page.getByRole('button', { name: 'Check' });
+  await clickCell(page, 0);
+  await check.click();
+  await expect(page.getByRole('status')).toHaveText('No mistakes so far.');
+  await clickCell(page, 5);
+  await check.click();
+  await expect(page.getByRole('status')).toHaveText('Found 1 mistake.');
+  await clickCell(page, 6);
+  await clickCell(page, 1, 'right');
+  await check.click();
+  await expect(page.getByRole('status')).toHaveText('Found 3 mistakes.');
+  await expect(cell(page, 5)).toHaveAttribute('aria-label', 'Row 2, column 1, filled, mistake');
+  // The toast goes after 3 s; the marks outlive it.
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.locator('.cell.wrong')).toHaveCount(3);
+  await clickCell(page, 24);
+  await expect(page.locator('.cell.wrong')).toHaveCount(0);
+});
+
+test('Clear mistakes resets wrong cells only, undoably, and counts as a check', async ({ page }) => {
+  await gotoPuzzle(page, SMALL);
+  await clickCell(page, 0);
+  await clickCell(page, 5);
+  await clickCell(page, 1, 'right');
+  await page.getByRole('button', { name: 'Clear mistakes' }).click();
+  await expect(page.getByRole('status')).toHaveText('Cleared 2 mistakes.');
+  const left = new Array(25).fill(0);
+  left[0] = 1;
+  expect(await boardValues(page)).toEqual(left);
+  await page.keyboard.press('Control+z');
+  await expect(cell(page, 1)).toHaveAttribute('data-v', String(X));
+  await expect(cell(page, 5)).toHaveAttribute('data-v', '1');
+  await page.keyboard.press('Control+y');
+  await page.getByRole('button', { name: 'Clear mistakes' }).click();
+  await expect(page.getByRole('status')).toHaveText('No mistakes so far.');
+
+  await solve(page);
+  const win = page.getByRole('dialog', { name: 'Solved!' });
+  await expect(win.locator('dt', { hasText: 'Checks used' }).locator('+ dd')).toHaveText('2');
+});
+
+test('cell rings reach 3:1 on every preset color', async ({ page }) => {
+  await gotoPuzzle(page, SMALL);
+  const rings = await page.evaluate(() => {
+    const style = getComputedStyle(document.documentElement);
+    return ['--ring-focus', '--ring-danger'].map((name) => style.getPropertyValue(name).trim());
+  });
+  for (const ring of ['#000000', ...rings]) {
+    for (const color of PALETTES.flatMap((p) => p.colors)) {
+      expect(Math.max(contrast(ring, color), contrast('#ffffff', color)), `${ring} on ${color}`).toBeGreaterThanOrEqual(3);
+    }
+  }
+});
+
+test('clue hover highlights its line; a click pins it until clicked again', async ({ page }) => {
+  await gotoPuzzle(page, SMALL);
+  await clickCell(page, 0);
+  const grid = page.locator('.cell.hl');
+  await rowClue(page, 2).hover();
+  await expect(grid).toHaveCount(5);
+  await expect(cell(page, 10)).toHaveClass(/\bhl\b/);
+  // Filled cells are part of the highlight too.
+  await rowClue(page, 0).hover();
+  await expect(cell(page, 0)).toHaveClass(/\bhl\b.*\bin-row\b/);
+
+  const pinned = page.locator('.cell.pin');
+  await rowClue(page, 2).click();
+  await expect(pinned).toHaveCount(5);
+  await expect(rowClue(page, 2)).toHaveClass(/pin/);
+  // Stays while drawing, and moves to another clicked line.
+  await clickCell(page, 24);
+  await expect(pinned).toHaveCount(5);
+  await page.locator('.col-clue').nth(3).click();
+  await expect(pinned).toHaveCount(5);
+  await expect(cell(page, 3)).toHaveClass(/pin/);
+  await page.locator('.col-clue').nth(3).click();
+  await expect(pinned).toHaveCount(0);
+
+  await rowClue(page, 1).click();
+  await expect(pinned).toHaveCount(5);
+  await page.locator('[role=grid]').focus();
+  await page.keyboard.press('Escape');
+  await expect(pinned).toHaveCount(0);
+});
+
+test('mobile: tapping a clue pins its line, panning from it does not @mobile', async ({ page }) => {
+  await gotoPuzzle(page, SMALL);
+  await cell(page, 0).tap();
+  await rowClue(page, 2).tap();
+  await expect(page.locator('.cell.pin')).toHaveCount(5);
+  await expect(page.locator('.cell.hl')).toHaveCount(0);
+  await rowClue(page, 2).tap();
+  await expect(page.locator('.cell.pin')).toHaveCount(0);
+
+  const cdp = await page.context().newCDPSession(page);
+  const box = (await rowClue(page, 2).boundingBox())!;
+  const at = (dy: number) => [{ x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2 + dy), id: 0 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(20) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await rowClue(page, 4).tap();
+  await expect(page.locator('.row-clue.pin')).toHaveCount(1);
+  await expect(rowClue(page, 4)).toHaveClass(/pin/);
+});
+
+test('mobile: a pinch keeps mistakes marked @mobile', async ({ page }) => {
+  await gotoPuzzle(page, SMALL);
+  await cell(page, 5).tap();
+  await page.getByRole('button', { name: 'Check' }).tap();
+  await expect(page.locator('.cell.wrong')).toHaveCount(1);
+  const cdp = await page.context().newCDPSession(page);
+  const grid = (await page.locator('[role=grid]').boundingBox())!;
+  const x = Math.round(grid.x + grid.width / 2);
+  const y = Math.round(grid.y + grid.height / 2);
+  const two = (d: number) => [{ x: x - d, y, id: 0 }, { x: x + d, y, id: 1 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: two(20).slice(0, 1) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: two(20) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: two(50) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('.cell.wrong')).toHaveCount(1);
+});
+
+test('line totals show sum or slack, count gaps per color, and persist', async ({ page }) => {
+  // Row 1: 2 black, 1 black (gap needed). Row 2: 2 black, 1 red (none needed).
+  await gotoPuzzle(page, ['11.1.', '11.2.', '.....', '.....', '.....']);
+  await expect(page.locator('.total')).toHaveCount(0);
+  const choose = async (name: string) => {
+    await page.getByRole('button', { name: 'Options…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Options' });
+    await dialog.getByRole('radio', { name, exact: true }).check();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+  };
+  const rows = page.locator('.row-clue .total');
+  await choose('Sum');
+  await expect(page.locator('.total')).toHaveCount(10);
+  await expect(rows).toHaveText(['4', '3', '0', '0', '0']);
+  await expect(rowClue(page, 1)).toHaveAttribute('aria-label', 'Row 2 clue: 2 black, 1 red, needs 3 of 5 cells');
+  await choose('Slack');
+  await expect(rows).toHaveText(['1', '2', '5', '5', '5']);
+  await page.reload();
+  await expect(rows).toHaveText(['1', '2', '5', '5', '5']);
+  await expect(rowClue(page, 0)).toHaveAttribute('aria-label', 'Row 1 clue: 2 black, 1 black, slack 1');
 });

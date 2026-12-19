@@ -537,10 +537,27 @@ sticky clues.
   unknown cells marked X. The X marks join the player's stroke (one undo step
   undoes both). Undo/redo never trigger auto-X. No cascade is needed: adding X
   marks cannot complete another line.
-- **Mistake check** (button): highlights for 2 s every board cell that
+- **Line totals** (option `lineTotals`, default **off**): an extra muted,
+  italic number at the outer end of every row and column clue. **Sum** is the
+  clue's minimum length: its runs plus one cell for every gap it requires.
+  Only neighboring runs of the *same* color require a gap, so `2 black, 1 red`
+  needs 3 cells and `2 black, 1 black` needs 4. **Slack** is the line length
+  minus that sum; a run longer than the slack covers some cells in every
+  placement. A `0` clue has sum 0. The number dims once its whole clue is
+  dimmed. It takes one more clue slot per side when fitting the board (§8).
+  Play only; the editor has no line totals.
+- **Mistake check** (button **Check**): marks every board cell that
   contradicts the solution (filled with the wrong color, filled where empty, or
-  X where filled). If there are none, show "No mistakes so far". Each press
-  increments `checks` (shown on win).
+  X where filled) until the next move (any change to the board, incl. undo;
+  zooming, panning and a cancelled stroke are not moves). A message says how
+  many: "Found 3 mistakes.", or "No mistakes so far." Each press increments
+  `checks` (shown on win).
+- **Clear mistakes** (button): resets every cell that a check would mark to
+  unknown, without filling in what it should be. Correct marks stay. It is one
+  undo step, needs no confirmation, does not trigger auto-X, and increments
+  `checks` (it reveals the same as a check), also when there is nothing to
+  clear. Message: "Cleared 3 mistakes." or "No mistakes so far." Removing the
+  last wrong fill may solve the puzzle.
 - **Timer**: elapsed play time, `mm:ss` (`h:mm:ss` past an hour). Starts on
   the first board change, pauses while the tab is hidden
   (`visibilitychange`), stops on solve. Persisted. Opening a puzzle that has
@@ -554,7 +571,24 @@ sticky clues.
 ### 6.6 Highlighting
 
 Hovering/focusing a cell highlights its row and column and their clues
-(not on a solved board).
+(not on a solved board). Hovering a clue with the mouse highlights just its
+line.
+
+**Pinning.** Tapping or clicking a clue pins its row or column: a stronger
+highlight that stays while drawing, so the line is easy to follow. One line
+can be pinned at a time. Tapping its clue again, `Escape` or an arrow key
+unpins it. A press that moves more than 8 px is a pan (§6.7), not a tap.
+While a line is pinned the cursor's own row/column highlight is hidden; the
+mouse's is not. Pinning works the same in the editor.
+
+**On filled cells** a tint would change the puzzle's color, so the
+highlighted line's edges are drawn over them in black or white (whichever
+contrasts with the fill) instead.
+
+**Cell outlines** (mistake, hint, undetermined cell, cursor) are a dark ring
+with a white ring inside it. For every preset color at least one of the two
+has a contrast of 3:1 or more, in both themes. Mistakes also carry a "!"
+badge, so they don't differ from a hint by color alone.
 
 ### 6.7 Zoom & pan
 
@@ -595,7 +629,7 @@ step. Disabled on a solved board. Implemented in `lib/puzzle/hint.ts`.
 
 1. **Wrong marks first.** If any mark contradicts the solution (the same test
    as the mistake check, §6.5), nothing is deduced: the wrong cells are
-   highlighted for 2 s exactly like a check, the message "Fix the highlighted
+   marked exactly like a check, the message "Fix the highlighted
    mistake first." (or "Fix the N highlighted mistakes first.") is shown, and
    the board is unchanged. This counts as
    neither a hint nor a check.
@@ -749,8 +783,9 @@ Generator options include `difficulty` (`any` | `easy` | `medium` | `hard`;
 anything else loads as `any`) and `style` (`random` | `symmetric` |
 `smooth`; anything else loads as `random`).
 
-UI prefs: `theme` (§8), `showErrors` (default `true`) and `autoX` (default
-`false`) (§6.5). Missing or non-boolean values fall back to the defaults.
+UI prefs: `theme` (§8), `showErrors` (default `true`), `autoX` (default
+`false`) and `lineTotals` (`off` | `sum` | `slack`, default `off`) (§6.5).
+Missing or invalid values fall back to the defaults.
 
 On every progress write, update the entry's `t`. Keep at most **50** entries;
 evict the oldest (removing its `picross:p:` record). On `QuotaExceededError`,
@@ -787,10 +822,12 @@ record (bad size, palette, cell data) loads as a new empty draft.
 - **New puzzle panel** (dialog): size presets + custom W/H, color count,
   palette preset, swatch overrides, style (§5.6), difficulty (§5.5),
   density, **Generate**.
-- **Options** (dialog): theme radio buttons (Auto / Light / Dark), and
+- **Options** (dialog): theme radio buttons (Auto / Light / Dark),
   checkboxes "Flag impossible lines" (`showErrors`) and "Auto-X finished
-  lines" (`autoX`) (§6.5). Changes apply immediately and persist.
-- **Toolbar**: color swatches + X tool, undo, redo, check, hint, restart, zoom
+  lines" (`autoX`), and radio buttons "Line totals" (Off / Sum / Slack,
+  `lineTotals`) (§6.5). Changes apply immediately and persist.
+- **Toolbar**: color swatches + X tool, undo, redo, check, clear mistakes, hint,
+  restart, zoom
   −/+ (§6.7), title of a library puzzle (§11.6), difficulty (§5.5), timer,
   "Solved" badge.
 - **Board**: column clues on top (stacked bottom-aligned), row clues on the
@@ -822,6 +859,8 @@ record (bad size, palette, cell data) loads as a new empty draft.
   color: "filled"; on a solved board unknown/X read as "empty").
 - Clues get `aria-label`s like "Row 3 clue: 2 red, 1 blue". A flagged line
   (§6.5) appends ", impossible" so the error isn't conveyed by color alone.
+  With line totals on they add ", needs 4 of 10 cells" or ", slack 6".
+- A cell marked as a mistake appends ", mistake" to its label.
 - Color names are derived from the hex value (hue/saturation/lightness
   buckets: black, gray, red, orange, amber, yellow, green, teal, blue, purple,
   pink, brown, tan, with dark/light prefixes). Colors that get the same name
@@ -992,7 +1031,7 @@ modules (`*.svelte.ts`) are compiled on the fly by a Node loader hook
 - Time budget: `npm run bench` (`scripts/bench-generator.ts`, not part of
   `npm test`) generates every style × target × color count at 30×30 and 5×30,
   density 0.40, and fails on a timeout, a wrong rating or a run over 10 s.
-- clue dimming logic; line feasibility.
+- clue dimming logic; line feasibility; minimum clue length (gaps per color).
 - hint: line choice and tie-breaks, wrong marks, stuck, partial facts
   (repeated hints solve generated multi-color puzzles, always with the
   solution's value).
@@ -1007,7 +1046,8 @@ modules (`*.svelte.ts`) are compiled on the fly by a Node loader hook
   hash parsing.
 - `Game`: strokes + undo/redo, clue dimming, line errors, auto-X (incl.
   undo), stroke cancel, timer (start, pause/resume, resume on load), solve,
-  check, restart, loading saved progress, Hint (undo step, counting,
+  check, clear mistakes (undo step, counting, solving), restart, loading saved
+  progress, Hint (undo step, counting,
   persistence, legacy records without `hints`).
 
 Database puzzles add the tests listed in §11.11.
@@ -1017,7 +1057,9 @@ production `dist/index.html`, served by `scripts/serve.mjs`, using the system
 Google Chrome (`channel: 'chrome'`). Desktop project plus a Pixel 7 mobile
 project for tests tagged `@mobile`. Any console error fails a test. Covers
 input (click, right-click, drag + axis lock, keyboard), undo/redo, reload
-persistence, mistake check, hint (fill + highlight + undo, wrong marks,
+persistence, mistake check (count, marks kept until the next move and through
+a pinch), clear mistakes, ring contrast, clue hover and pinning (incl. tap vs
+pan), line totals, hint (fill + highlight + undo, wrong marks,
 stuck, count on win), difficulty (area gating incl. accessible names,
 density disabled, toolbar + win dialog, persisted target, Play another keeps
 it, Unrated in Recent),

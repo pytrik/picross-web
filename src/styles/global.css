@@ -11,6 +11,11 @@
   --grid-line: #d9d6cf;
   --grid-strong: #6f6c66;
   --hl: rgba(67, 56, 202, 0.09);
+  --hl-pin: rgba(67, 56, 202, 0.24);
+  /* Outer rings on cells, in both themes (cells are always light paper). Dark
+     enough that they or the white ring inside them reach 3:1 on any color. */
+  --ring-focus: #312e81;
+  --ring-danger: #7f1d1d;
   --x: #8a8780;
   color-scheme: light;
   font-family: system-ui, -apple-system, sans-serif;
@@ -33,6 +38,7 @@
   --grid-line: #b3b1ab;
   --grid-strong: #5f5d58;
   --hl: rgba(67, 56, 202, 0.16);
+  --hl-pin: rgba(79, 70, 229, 0.36);
   --x: #6b6964;
   color-scheme: dark;
 }

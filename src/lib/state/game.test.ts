@@ -146,6 +146,38 @@ test('check counts presses and reports wrong cells only', () => {
   assert.equal(game.checks, 1);
 });
 
+test('clearMistakes resets only wrong cells, as one undo step, and counts as a check', () => {
+  const { game, storage } = newGame();
+  stroke(game, [[0, 1], [1, 2], [2, 1], [5, MARK_X], [12, MARK_X]]);
+  assert.equal(game.clearMistakes(), 3);
+  assert.deepEqual([...game.board.keys()].filter((i) => game.board[i]), [0, 5]);
+  assert.equal(game.checks, 1);
+  game.flush();
+  assert.deepEqual(loadProgress(storage, game.key, 2, 25)?.board, game.board);
+
+  game.undo();
+  assert.deepEqual([1, 2, 12].map((i) => game.board[i]), [2, 1, MARK_X]);
+  game.redo();
+  assert.deepEqual([1, 2, 12].map((i) => game.board[i]), [0, 0, 0]);
+
+  const { board } = game;
+  assert.equal(game.clearMistakes(), 0);
+  assert.equal(game.board, board);
+  assert.equal(game.checks, 2, 'finding nothing is still a check');
+});
+
+test('clearMistakes can solve the puzzle by removing the last extra fill', () => {
+  let solvedCalls = 0;
+  const { game } = newGame(memoryStorage(), () => solvedCalls++);
+  stroke(game, [[0, 1], [1, 1], [12, 2], [20, 1], [24, 2], [7, 1]]);
+  assert.equal(game.solved, false);
+  assert.equal(game.clearMistakes(), 1);
+  assert.equal(game.solved, true);
+  assert.equal(solvedCalls, 1);
+  assert.equal(game.clearMistakes(), 0);
+  assert.equal(game.checks, 1, 'no checks on a solved board');
+});
+
 test('restart clears board, timer, checks and stored progress', () => {
   const { game, storage } = newGame();
   stroke(game, [[0, 1]]);
@@ -205,10 +237,12 @@ test('auto-X marks finished lines inside the same undo step (SPEC §6.5)', () =>
 
 test('cancelStroke reverts without an undo step', () => {
   const { game } = newGame();
+  const before = game.board;
   game.beginStroke();
   game.setCell(0, 1);
   game.setCell(1, 1);
   game.cancelStroke();
+  assert.equal(game.board, before, 'same array: not a move');
   game.endStroke();
   assert.ok(game.board.every((v) => v === 0));
   assert.ok(!game.canUndo);

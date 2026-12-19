@@ -61,6 +61,12 @@ file holds the non-obvious things learned while building it.
   (`lib/state/board-model.ts`); the editor maps X to erase in `setCell`, so
   Board's input code needs no editor branches. Keep it that way.
 
+- `Game.board` gets a new array on every move and only then (`cancelStroke`
+  restores the old one). Marked mistakes are tied to that identity, so don't
+  copy the board for anything that isn't a move.
+- Filled cells set an inline `background-color`, never `background`: the
+  shorthand would hide the class-based images (mistake badge).
+
 ### Values duplicated across files (change together)
 
 - Page background per theme: `--bg` in `src/styles/global.css` **and** `bg` in

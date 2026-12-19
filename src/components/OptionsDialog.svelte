@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Theme } from '../lib/state/settings.ts';
+  import type { LineTotals, Theme } from '../lib/state/settings.ts';
 
   interface Props {
     theme: Theme;
@@ -7,13 +7,21 @@
     showErrors: boolean;
     /** Auto-X finished lines (SPEC §6.5). */
     autoX: boolean;
+    /** Number shown next to each clue (SPEC §6.5). */
+    lineTotals: LineTotals;
   }
-  let { theme = $bindable(), showErrors = $bindable(), autoX = $bindable() }: Props = $props();
+  let { theme = $bindable(), showErrors = $bindable(), autoX = $bindable(), lineTotals = $bindable() }: Props = $props();
 
   const THEMES: [Theme, string][] = [
     ['system', 'Auto'],
     ['light', 'Light'],
     ['dark', 'Dark'],
+  ];
+
+  const TOTALS: [LineTotals, string][] = [
+    ['off', 'Off'],
+    ['sum', 'Sum'],
+    ['slack', 'Slack'],
   ];
 
   let dialog: HTMLDialogElement;
@@ -28,7 +36,7 @@
   <fieldset>
     <legend>Theme</legend>
     {#each THEMES as [value, label] (value)}
-      <label class="theme"><input type="radio" name="theme" {value} bind:group={theme} /> {label}</label>
+      <label class="radio"><input type="radio" name="theme" {value} bind:group={theme} /> {label}</label>
     {/each}
   </fieldset>
   <label>
@@ -45,6 +53,16 @@
       <small>When a line's filled cells match its clue, mark the rest empty.</small>
     </span>
   </label>
+  <fieldset class="totals">
+    <legend>Line totals</legend>
+    {#each TOTALS as [value, label] (value)}
+      <label class="radio"><input type="radio" name="line-totals" {value} bind:group={lineTotals} /> {label}</label>
+    {/each}
+    <small>
+      A number at the outer end of every clue. Sum: the fewest cells the clue takes up, gaps included. Slack: the cells left over; any run longer
+      than the slack has cells you can already fill.
+    </small>
+  </fieldset>
   <div class="actions"><button onclick={() => dialog.close()}>Done</button></div>
 </dialog>
 
@@ -68,7 +86,7 @@
     padding: 0;
   }
 
-  label.theme {
+  label.radio {
     margin: 0;
     align-items: center;
     gap: 0.35rem;
@@ -99,6 +117,15 @@
     display: block;
     color: var(--muted);
     margin-top: 0.15rem;
+  }
+
+  .totals {
+    max-width: 24rem;
+  }
+
+  .totals small {
+    flex-basis: 100%;
+    margin-top: -0.75rem;
   }
 
   .actions {

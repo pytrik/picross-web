@@ -1,9 +1,11 @@
 <script lang="ts">
   import { flushSync, onMount } from 'svelte';
+  import { minimumLength } from '../lib/puzzle/clues.ts';
   import type { LineRef } from '../lib/puzzle/hint.ts';
   import { MARK_X, UNKNOWN, type Run } from '../lib/puzzle/types.ts';
   import type { BoardModel } from '../lib/state/board-model.ts';
   import { clickTarget } from '../lib/state/game.svelte.ts';
+  import type { LineTotals } from '../lib/state/settings.ts';
   import { contrast, paletteNames, textOn } from '../lib/ui/format.ts';
   import { anchoredScroll, clampZoom, maxZoom } from '../lib/ui/zoom.ts';
 
@@ -26,6 +28,8 @@
     bg: string;
     /** Tint clues of impossible lines (SPEC §6.5). */
     showErrors: boolean;
+    /** Number shown at the outer end of each clue (SPEC §6.5). */
+    lineTotals?: LineTotals;
     /** Zoom factor, 1 = fitted (SPEC §6.7). */
     zoom: number;
     /** Highest zoom factor for the current fit (read by the toolbar). */
@@ -41,6 +45,7 @@
     hint,
     bg,
     showErrors,
+    lineTotals = 'off',
     zoom = $bindable(),
     zoomLimit = $bindable(1),
   }: Props = $props();
@@ -65,10 +70,12 @@
   // of the line length so the board doesn't resize all the time (SPEC §6.10).
   const maxRowRuns = $derived(Math.max(1, editing ? Math.ceil(W / 3) : 1, ...game.clues.rows.map((c) => c.length)));
   const maxColRuns = $derived(Math.max(1, editing ? Math.ceil(H / 3) : 1, ...game.clues.cols.map((c) => c.length)));
+  /** Line totals take one more clue slot on each side. */
+  const totalSlots = $derived(lineTotals === 'off' ? 0 : 1);
   /** Cell size that fits the viewport, before zooming. */
   const fitCell = $derived.by(() => {
-    const byW = (wrapW - 8) / (W + maxRowRuns * CLUE);
-    const byH = (viewH - top - 16) / (H + maxColRuns * CLUE);
+    const byW = (wrapW - 8) / (W + (maxRowRuns + totalSlots) * CLUE);
+    const byH = (viewH - top - 16) / (H + (maxColRuns + totalSlots) * CLUE);
     return Math.max(14, Math.min(40, Math.floor(Math.min(byW, byH))));
   });
   const cell = $derived(Math.round(fitCell * clampZoom(zoom, fitCell)));
@@ -119,6 +126,15 @@
     return `background: ${color}; color: ${textOn(color)}`;
   }
 
+  /** Line total of a clue (SPEC §6.5): its minimum length, or the cells left over. */
+  const lineTotal = (runs: Run[], length: number) => (lineTotals === 'sum' ? minimumLength(runs) : length - minimumLength(runs));
+
+  function describeTotal(runs: Run[], length: number): string {
+    if (lineTotals === 'off') return '';
+    const total = lineTotal(runs, length);
+    return lineTotals === 'sum' ? `, needs ${total} of ${length} cells` : `, slack ${total}`;
+  }
+
   const describeClue = (runs: Run[]) =>
     runs.length === 0
       ? '0'
@@ -129,10 +145,20 @@
   let cursor = $state(0);
   let hover = $state<number | null>(null);
   let focused = $state(false);
+  /** Clue under the mouse. */
+  let hoverLine = $state.raw<LineRef | null>(null);
+  /** Line pinned by tapping its clue (SPEC §6.6). */
+  let pinned = $state.raw<LineRef | null>(null);
   // No row/column highlighting once solved: the board is just a picture then.
-  const focus = $derived(game.solved ? null : (hover ?? (focused ? cursor : null)));
-  const hlRow = $derived(focus === null ? -1 : Math.floor(focus / W));
-  const hlCol = $derived(focus === null ? -1 : focus % W);
+  // A pinned line replaces the cursor's crosshair (on touch the cursor stays at
+  // the last drawn cell, which would blur which line is pinned).
+  const focus = $derived(game.solved || hoverLine ? null : (hover ?? (focused && !pinned ? cursor : null)));
+  const rowOf = (line: LineRef | null) => (line?.axis === 'row' && !game.solved ? line.index : -1);
+  const colOf = (line: LineRef | null) => (line?.axis === 'col' && !game.solved ? line.index : -1);
+  const hlRow = $derived(focus === null ? rowOf(hoverLine) : Math.floor(focus / W));
+  const hlCol = $derived(focus === null ? colOf(hoverLine) : focus % W);
+  const pinRow = $derived(rowOf(pinned));
+  const pinCol = $derived(colOf(pinned));
 
   const hintRow = $derived(hint?.line.axis === 'row' ? hint.line.index : -1);
   const hintCol = $derived(hint?.line.axis === 'col' ? hint.line.index : -1);
@@ -165,7 +191,7 @@
         : palette.length === 1
           ? 'filled'
           : `filled ${names[v - 1]}`;
-    return `Row ${Math.floor(i / W) + 1}, column ${(i % W) + 1}, ${state}${undetermined.has(i) ? ', undetermined' : ''}`;
+    return `Row ${Math.floor(i / W) + 1}, column ${(i % W) + 1}, ${state}${undetermined.has(i) ? ', undetermined' : ''}${wrong.has(i) ? ', mistake' : ''}`;
   }
 
   const lineError = (errors: boolean[], i: number) => showErrors && !game.solved && errors[i]!;
@@ -192,6 +218,23 @@
   let gesture: { dist: number; zoom: number; x: number; y: number } | null = null;
   /** One finger panning from the clue area. */
   let pan: { pointerId: number; x: number; y: number } | null = null;
+
+  /** Press on a clue: pins its line on release, unless it turns into a pan. */
+  let press: { pointerId: number; line: LineRef; x: number; y: number } | null = null;
+  /** Movement (px) that makes a press on a clue a pan instead of a tap. */
+  const TAP_SLOP = 8;
+
+  /** The line whose clue is under the pointer. */
+  function clueAt(e: PointerEvent): LineRef | null {
+    const bar = (e.target as Element).closest('.col-clues, .row-clues');
+    if (!bar) return null;
+    const rect = gridEl.getBoundingClientRect();
+    const axis = bar.classList.contains('row-clues') ? 'row' : 'col';
+    const index = Math.floor((axis === 'row' ? e.clientY - rect.top : e.clientX - rect.left) / cell);
+    return index >= 0 && index < (axis === 'row' ? H : W) ? { axis, index } : null;
+  }
+
+  const sameLine = (a: LineRef | null, b: LineRef | null) => a?.axis === b?.axis && a?.index === b?.index;
 
   function touchSpan() {
     const [a, b] = [...touches.values()] as [{ x: number; y: number }, { x: number; y: number }];
@@ -226,6 +269,7 @@
           counter = null;
         }
         pan = null;
+        press = null;
         const span = touchSpan();
         gesture = { dist: span.dist, zoom, x: span.x, y: span.y };
         wrapEl.setPointerCapture(e.pointerId);
@@ -236,6 +280,8 @@
     if ((e.button !== 0 && e.button !== 2) || drag) return;
     const pos = cellAt(e, false);
     if (!pos) {
+      const line = e.button === 0 ? clueAt(e) : null;
+      press = line && { pointerId: e.pointerId, line, x: e.clientX, y: e.clientY };
       if (e.pointerType === 'touch') {
         pan = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
         wrapEl.setPointerCapture(e.pointerId);
@@ -268,6 +314,7 @@
       gesture.y = span.y;
       return;
     }
+    if (press?.pointerId === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > TAP_SLOP) press = null;
     if (pan) {
       if (e.pointerId !== pan.pointerId) return;
       wrapEl.scrollLeft -= e.clientX - pan.x;
@@ -279,6 +326,8 @@
     if (!drag) {
       const pos = e.pointerType === 'mouse' ? cellAt(e, false) : null;
       hover = pos ? pos[0] * W + pos[1] : null;
+      const line = e.pointerType === 'mouse' ? clueAt(e) : null;
+      if (!sameLine(line, hoverLine)) hoverLine = line;
       return;
     }
     if (e.pointerId !== drag.pointerId) return;
@@ -307,10 +356,20 @@
       return;
     }
     if (pan?.pointerId === e.pointerId) pan = null;
+    if (press?.pointerId === e.pointerId) {
+      if (e.type === 'pointerup') pinned = sameLine(press.line, pinned) ? null : press.line;
+      press = null;
+    }
     if (!drag || e.pointerId !== drag.pointerId) return;
     drag = null;
     counter = null;
     game.endStroke();
+  }
+
+  function onPointerLeave() {
+    hover = null;
+    hoverLine = null;
+    press = null;
   }
 
   // --- keyboard (SPEC §6.4) --------------------------------------------------
@@ -335,6 +394,7 @@
     if (move) {
       e.preventDefault();
       hover = null;
+      pinned = null;
       const r = Math.min(H - 1, Math.max(0, Math.floor(cursor / W) + move[0]));
       const c = Math.min(W - 1, Math.max(0, (cursor % W) + move[1]));
       cursor = r * W + c;
@@ -342,6 +402,7 @@
       if (e.shiftKey && lastKey && !game.solved) keyStroke(cursor, lastKey.orig, lastKey.target);
       return;
     }
+    if (e.key === 'Escape') pinned = null;
     if (game.solved) return;
     let tool: number | null = null;
     if (e.key === ' ' || e.key === 'Enter') tool = xMode ? MARK_X : activeColor;
@@ -374,7 +435,7 @@
   onpointermove={onPointerMove}
   onpointerup={onPointerUp}
   onpointercancel={onPointerUp}
-  onpointerleave={() => (hover = null)}
+  onpointerleave={onPointerLeave}
 >
   <div
     class={['board', { solved: game.solved }]}
@@ -396,10 +457,13 @@
           {const done = $derived(game.colHints[c]!)}
           {const err = $derived(lineError(game.colErrors, c))}
           <div
-            class={['col-clue', { hl: c === hlCol, hint: c === hintCol, err }]}
+            class={['col-clue', { hl: c === hlCol, pin: c === pinCol, hint: c === hintCol, err }]}
             role="listitem"
-            aria-label="Column {c + 1} clue: {describeClue(runs)}{err ? ', impossible' : ''}"
+            aria-label="Column {c + 1} clue: {describeClue(runs)}{describeTotal(runs, H)}{err ? ', impossible' : ''}"
           >
+            {#if lineTotals !== 'off'}
+              <span class={['total', { done: done.every(Boolean) }]}>{lineTotal(runs, H)}</span>
+            {/if}
             {#each runs as run, k (k)}
               <span class={['num', { done: done[k], chip: clueStyle(run).startsWith('background') }]} style={clueStyle(run)}>
                 {run.len}
@@ -424,10 +488,13 @@
           {const done = $derived(game.rowHints[r]!)}
           {const err = $derived(lineError(game.rowErrors, r))}
           <div
-            class={['row-clue', { hl: r === hlRow, hint: r === hintRow, err }]}
+            class={['row-clue', { hl: r === hlRow, pin: r === pinRow, hint: r === hintRow, err }]}
             role="listitem"
-            aria-label="Row {r + 1} clue: {describeClue(runs)}{err ? ', impossible' : ''}"
+            aria-label="Row {r + 1} clue: {describeClue(runs)}{describeTotal(runs, W)}{err ? ', impossible' : ''}"
           >
+            {#if lineTotals !== 'off'}
+              <span class={['total', { done: done.every(Boolean) }]}>{lineTotal(runs, W)}</span>
+            {/if}
             {#each runs as run, k (k)}
               <span class={['num', { done: done[k], chip: clueStyle(run).startsWith('background') }]} style={clueStyle(run)}>
                 {run.len}
@@ -468,7 +535,11 @@
                   'cell',
                   {
                     x: v === MARK_X && !game.solved,
-                    hl: !filled && (r === hlRow || c === hlCol),
+                    filled,
+                    hl: r === hlRow || c === hlCol,
+                    pin: r === pinRow || c === pinCol,
+                    'in-row': r === hlRow || r === pinRow || r === hintRow,
+                    'in-col': c === hlCol || c === pinCol || c === hintCol,
                     t5r: (c + 1) % 5 === 0 && c < W - 1,
                     t5b: (r + 1) % 5 === 0 && r < H - 1,
                     wrong: wrong.has(i),
@@ -478,7 +549,8 @@
                     cursor: focused && i === cursor && hover === null,
                   },
                 ]}
-                style:background={filled ? palette[v - 1] : undefined}
+                style:background-color={filled ? palette[v - 1] : undefined}
+                style:--ink={filled ? textOn(palette[v - 1]!) : undefined}
                 aria-label={cellLabel(i)}
                 data-v={v}
               ></div>
@@ -559,6 +631,7 @@
     justify-content: flex-end;
     align-items: center;
     padding-bottom: 3px;
+    cursor: pointer;
     border-radius: 4px 4px 0 0;
   }
 
@@ -567,12 +640,18 @@
     justify-content: flex-end;
     align-items: center;
     padding-right: 4px;
+    cursor: pointer;
     border-radius: 4px 0 0 4px;
   }
 
   .col-clue.hl,
   .row-clue.hl {
     background: var(--hl);
+  }
+
+  .col-clue.pin,
+  .row-clue.pin {
+    background: var(--hl-pin);
   }
 
   .col-clue.err,
@@ -613,6 +692,30 @@
     opacity: 0.35;
   }
 
+  /* Line totals sit at the outer end, apart from the clue's own numbers. */
+  .total {
+    min-width: var(--clue);
+    min-height: var(--clue);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  .col-clue .total {
+    margin-bottom: auto;
+  }
+
+  .row-clue .total {
+    margin-right: auto;
+  }
+
+  .total.done {
+    opacity: 0.4;
+  }
+
   .grid {
     display: grid;
     touch-action: none;
@@ -632,12 +735,33 @@
     box-sizing: border-box;
     border-right: 1px solid var(--grid-line);
     border-bottom: 1px solid var(--grid-line);
-    background: var(--cell-bg);
+    background-color: var(--cell-bg);
     position: relative;
+    /* Outlines on cells: a dark ring with a white one inside it, so one of the
+       two stands out on any fill color (SPEC §6.6). */
+    --ring-w: max(1.5px, calc(var(--cell) * 0.075));
+    box-shadow: var(--ring, 0 0 transparent), var(--edge-row, 0 0 transparent), var(--edge-col, 0 0 transparent);
   }
 
-  .cell.hl {
-    background: linear-gradient(var(--hl), var(--hl)), var(--cell-bg);
+  .cell.hl:not(.filled) {
+    background-image: linear-gradient(var(--hl), var(--hl));
+  }
+
+  .cell.pin:not(.filled) {
+    background-image: linear-gradient(var(--hl-pin), var(--hl-pin));
+  }
+
+  /* A tint would change a fill's color: draw the line's edges over it instead. */
+  .cell.filled {
+    --edge: color-mix(in srgb, var(--ink) 65%, transparent);
+  }
+
+  .cell.filled.in-row {
+    --edge-row: inset 0 2px var(--edge), inset 0 -2px var(--edge);
+  }
+
+  .cell.filled.in-col {
+    --edge-col: inset 2px 0 var(--edge), inset -2px 0 var(--edge);
   }
 
   .cell.t5r {
@@ -665,43 +789,60 @@
   }
 
   .cell.cursor {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--ring-focus);
     outline-offset: -2px;
+    --ring: inset 0 0 0 3px #fff;
     z-index: 1;
   }
 
   .cell.wrong {
-    outline: 3px solid var(--danger);
-    outline-offset: -3px;
+    outline: var(--ring-w) solid #000;
+    outline-offset: calc(-1 * var(--ring-w));
+    --ring: inset 0 0 0 calc(2 * var(--ring-w)) #fff;
+    /* "!" badge in the corner, clear of an X. */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Ccircle cx='5' cy='5' r='4.5' stroke='%23fff'/%3E%3Cpath d='M4.2 2h1.6L5.5 6h-1zM4.3 6.7h1.4v1.4H4.3z' fill='%23fff'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-size: 45% 45%;
+    background-position: right calc(2 * var(--ring-w)) top calc(2 * var(--ring-w));
     z-index: 2;
     animation: pulse 0.5s ease-in-out 4 alternate;
   }
 
-  /* Undetermined in the editor: hatched, so it reads on any fill color. */
-  .cell.undet {
-    outline: 2px solid var(--danger);
-    outline-offset: -2px;
+  /* A wrong X makes room for the badge. */
+  .cell.wrong.x::before,
+  .cell.wrong.x::after {
+    left: 36%;
+    top: 64%;
+    width: 40%;
   }
 
-  /* An overlay, since a filled cell's inline background hides any image. */
+  /* Undetermined in the editor: hatched, so it reads on any fill color. */
+  .cell.undet {
+    outline: var(--ring-w) solid var(--ring-danger);
+    outline-offset: calc(-1 * var(--ring-w));
+    --ring: inset 0 0 0 calc(2 * var(--ring-w)) #fff;
+  }
+
   .cell.undet::before {
     content: '';
     position: absolute;
     inset: 0;
     background: repeating-linear-gradient(
       45deg,
-      color-mix(in srgb, var(--danger) 60%, transparent) 0 2px,
-      transparent 2px 6px
+      color-mix(in srgb, var(--ring-danger) 75%, transparent) 0 2px,
+      rgba(255, 255, 255, 0.75) 2px 3px,
+      transparent 3px 7px
     );
   }
 
-  .cell.hint-line {
+  .cell.hint-line:not(.filled) {
     background-image: linear-gradient(color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent) 22%, transparent));
   }
 
   .cell.hint-cell {
-    outline: 3px solid var(--accent);
-    outline-offset: -3px;
+    outline: var(--ring-w) solid var(--ring-focus);
+    outline-offset: calc(-1 * var(--ring-w));
+    --ring: inset 0 0 0 calc(2 * var(--ring-w)) #fff;
     z-index: 2;
     animation: pulse 0.5s ease-in-out 4 alternate;
   }

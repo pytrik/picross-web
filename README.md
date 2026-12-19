@@ -22,7 +22,8 @@ no guessing.
   you can ask for a difficulty and a Random, Symmetric or Smooth style.
 - **Puzzle editor**: draw your own puzzle, check that it can be solved by
   logic alone, then play it or share its link.
-- Undo/redo, a Hint button, mistake checks, dimmed clues for finished runs,
+- Undo/redo, a Hint button, mistake checks and one-click clearing, optional
+  line totals, dimmed clues for finished runs,
   impossible-line warnings, optional auto-X for finished lines, a run counter
   while dragging, timer, keyboard play, touch support with pinch-zoom, and
   light/dark theme.
@@ -51,6 +52,7 @@ between them; runs of **different** colors may touch.
 | Pick color | Click swatch | Tap swatch | `1`–`6` |
 | Undo / redo | Toolbar | Toolbar | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) |
 | Zoom | Toolbar − / + | Pinch, or toolbar − / + | `-` / `+` |
+| Highlight a row or column | Hover its clue, click to keep it | Tap its clue | Follows the cursor; Esc lets go of a kept line |
 | Hint | Toolbar | Toolbar | `H` |
 | Pan (when zoomed) | Scroll wheel / scrollbars | Two fingers, or one finger on the clues | Arrow keys follow the cursor |
 
@@ -62,6 +64,14 @@ that line's marks can no longer fit it. **Options…** sets the theme
 (Auto / Light / Dark), turns that warning off, and can switch on auto-X,
 which marks the rest of a line empty as soon as its filled cells match the
 clue.
+
+**Options…** can also show **line totals** next to every clue. *Sum* is the
+fewest cells the clue takes up, with its required gaps. *Slack* is what's left
+of the line: any run longer than the slack has cells you can already fill.
+
+**Check** marks the cells you got wrong until your next move. **Clear
+mistakes** empties those cells and leaves the rest alone (undo brings them
+back). Both count as a check, shown when you solve the puzzle.
 
 Every puzzle is rated Easy, Medium or Hard by how long the chain of logical
 steps is. In **New puzzle…** you can ask for a difficulty (Medium needs a
