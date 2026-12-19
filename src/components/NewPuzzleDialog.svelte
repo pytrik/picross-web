@@ -48,10 +48,9 @@
         {#each STYLES as style (style)}
           <button
             type="button"
-            class="chip"
+            class={['chip', { active: draft.style === style }]}
             role="radio"
             aria-checked={draft.style === style}
-            class:active={draft.style === style}
             onclick={() => (draft.style = style)}>{STYLE_LABELS[style]}</button
           >
         {/each}
@@ -63,22 +62,19 @@
       <div class="chips" role="radiogroup" aria-label="Difficulty">
         <button
           type="button"
-          class="chip"
+          class={['chip', { active: draft.difficulty === 'any' }]}
           role="radio"
           aria-checked={draft.difficulty === 'any'}
-          class:active={draft.difficulty === 'any'}
           onclick={() => (draft.difficulty = 'any')}>Any</button
         >
         {#each DIFFICULTIES as level (level)}
-          {@const allowed = difficultyAllowed(level, draft.width, draft.height)}
-          {@const reason = `Needs a board of at least ${MIN_AREA[level]} cells`}
+          {const allowed = $derived(difficultyAllowed(level, draft.width, draft.height))}
+          {const reason = $derived(`Needs a board of at least ${MIN_AREA[level]} cells`)}
           <button
             type="button"
-            class="chip"
+            class={['chip', { active: draft.difficulty === level, unavailable: !allowed }]}
             role="radio"
             aria-checked={draft.difficulty === level}
-            class:active={draft.difficulty === level}
-            class:unavailable={!allowed}
             title={allowed ? undefined : reason}
             aria-label={allowed ? undefined : `${RATING_LABELS[level]}, ${reason.toLowerCase()}`}
             onclick={() => (draft.difficulty = level)}>{RATING_LABELS[level]}</button
@@ -86,7 +82,7 @@
         {/each}
       </div>
       {#if tooSmall && draft.difficulty !== 'any'}
-        {@const area = draft.width * draft.height}
+        {const area = $derived(draft.width * draft.height)}
         <p class="error">{RATING_LABELS[draft.difficulty]} needs a board of at least {MIN_AREA[draft.difficulty]} cells; this one has {area}.</p>
       {/if}
     </fieldset>

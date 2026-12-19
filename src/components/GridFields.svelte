@@ -28,8 +28,7 @@
     {#each PRESETS as n (n)}
       <button
         type="button"
-        class="chip"
-        class:active={value.width === n && value.height === n}
+        class={['chip', { active: value.width === n && value.height === n }]}
         onclick={() => ((value.width = n), (value.height = n))}>{n}×{n}</button
       >
     {/each}
@@ -45,7 +44,7 @@
   <legend>Colors</legend>
   <div class="chips">
     {#each { length: MAX_COLORS } as _, i (i)}
-      <button type="button" class="chip" class:active={value.colors === i + 1} onclick={() => (value.colors = i + 1)}
+      <button type="button" class={['chip', { active: value.colors === i + 1 }]} onclick={() => (value.colors = i + 1)}
         >{i + 1}</button
       >
     {/each}
@@ -56,7 +55,7 @@
   <legend>Palette</legend>
   <div class="palettes">
     {#each PALETTES as p (p.id)}
-      <label class="palette" class:active={value.paletteId === p.id}>
+      <label class={['palette', { active: value.paletteId === p.id }]}>
         <input type="radio" name="palette" value={p.id} bind:group={value.paletteId} onchange={() => (value.overrides = [])} />
         <span class="name">{p.name}</span>
         <span class="preview">

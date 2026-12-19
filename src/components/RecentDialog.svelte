@@ -54,7 +54,7 @@
   }
 
   /** Draws the player's board (never the solution) as a thumbnail. */
-  function thumbnail(canvas: HTMLCanvasElement, entry: RecentEntry) {
+  const thumbnail = (entry: RecentEntry) => (canvas: HTMLCanvasElement) => {
     const { width, height, palette } = entry.def;
     const scale = Math.max(2, Math.floor(60 / Math.max(width, height)));
     canvas.width = width * scale;
@@ -68,7 +68,7 @@
       ctx.fillStyle = palette[v - 1]!;
       ctx.fillRect((i % width) * scale, Math.floor(i / width) * scale, scale, scale);
     });
-  }
+  };
 </script>
 
 <dialog bind:this={dialog} class="recent" aria-labelledby="recent-title">
@@ -78,10 +78,10 @@
   {:else}
     <ul>
       {#each entries as entry (entry.key)}
-        {@const current = entry.key === currentKey}
+        {const current = $derived(entry.key === currentKey)}
         <li>
           <button class="entry" onclick={() => choose(entry)}>
-            <span class="thumb"><canvas use:thumbnail={entry} aria-hidden="true"></canvas></span>
+            <span class="thumb"><canvas {@attach thumbnail(entry)} aria-hidden="true"></canvas></span>
             <span class="info">
               <span class="title">
                 {entry.def.width}×{entry.def.height} · {entry.def.palette.length}

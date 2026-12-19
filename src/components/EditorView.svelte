@@ -110,7 +110,7 @@
 <div class="toolbar" role="toolbar" aria-label="Editor tools">
   <div class="group swatches" role="radiogroup" aria-label="Draw color">
     {#each editor.palette as color, i (i)}
-      {@const name = colors === 1 ? 'Fill' : names[i]}
+      {const name = $derived(colors === 1 ? 'Fill' : names[i])}
       <button
         class="swatch"
         role="radio"
@@ -170,7 +170,7 @@
   </div>
 </div>
 
-<p class="status" class:ok={editor.status.kind === 'solvable'}>{statusText(editor.status)}</p>
+<p class={['status', { ok: editor.status.kind === 'solvable' }]}>{statusText(editor.status)}</p>
 
 {#key `${editor.grid.width}x${editor.grid.height}`}
   <Board

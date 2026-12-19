@@ -395,7 +395,7 @@
   <div class="toolbar" role="toolbar" aria-label="Tools">
     <div class="group swatches" role="radiogroup" aria-label="Fill color">
       {#each game.def.palette as color, i (i)}
-        {@const name = game.colors === 1 ? 'Fill' : `${paletteNames(game.def.palette)[i]}`}
+        {const name = $derived(game.colors === 1 ? 'Fill' : `${paletteNames(game.def.palette)[i]}`)}
         <button
           class="swatch"
           role="radio"

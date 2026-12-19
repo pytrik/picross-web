@@ -377,8 +377,7 @@
   onpointerleave={() => (hover = null)}
 >
   <div
-    class="board"
-    class:solved={game.solved}
+    class={['board', { solved: game.solved }]}
     style:--cell="{cell}px"
     style:--clue="{Math.round(cell * CLUE)}px"
     style:--font="{Math.max(9, Math.round(cell * 0.5))}px"
@@ -394,18 +393,15 @@
         style:grid-template-columns="repeat({W}, var(--cell))"
       >
         {#each game.clues.cols as runs, c (c)}
-          {@const done = game.colHints[c]!}
-          {@const err = lineError(game.colErrors, c)}
+          {const done = $derived(game.colHints[c]!)}
+          {const err = $derived(lineError(game.colErrors, c))}
           <div
-            class="col-clue"
+            class={['col-clue', { hl: c === hlCol, hint: c === hintCol, err }]}
             role="listitem"
-            class:hl={c === hlCol}
-            class:hint={c === hintCol}
-            class:err
             aria-label="Column {c + 1} clue: {describeClue(runs)}{err ? ', impossible' : ''}"
           >
             {#each runs as run, k (k)}
-              <span class="num" class:done={done[k]} class:chip={clueStyle(run).startsWith('background')} style={clueStyle(run)}>
+              <span class={['num', { done: done[k], chip: clueStyle(run).startsWith('background') }]} style={clueStyle(run)}>
                 {run.len}
               </span>
             {:else}
@@ -425,18 +421,15 @@
         style:grid-template-rows="repeat({H}, var(--cell))"
       >
         {#each game.clues.rows as runs, r (r)}
-          {@const done = game.rowHints[r]!}
-          {@const err = lineError(game.rowErrors, r)}
+          {const done = $derived(game.rowHints[r]!)}
+          {const err = $derived(lineError(game.rowErrors, r))}
           <div
-            class="row-clue"
+            class={['row-clue', { hl: r === hlRow, hint: r === hintRow, err }]}
             role="listitem"
-            class:hl={r === hlRow}
-            class:hint={r === hintRow}
-            class:err
             aria-label="Row {r + 1} clue: {describeClue(runs)}{err ? ', impossible' : ''}"
           >
             {#each runs as run, k (k)}
-              <span class="num" class:done={done[k]} class:chip={clueStyle(run).startsWith('background')} style={clueStyle(run)}>
+              <span class={['num', { done: done[k], chip: clueStyle(run).startsWith('background') }]} style={clueStyle(run)}>
                 {run.len}
               </span>
             {:else}
@@ -465,22 +458,26 @@
         {#each { length: H } as _, r (r)}
           <div class="row" role="row">
             {#each { length: W } as _, c (c)}
-              {@const i = r * W + c}
-              {@const v = game.board[i]!}
-              {@const filled = v !== UNKNOWN && v !== MARK_X}
+              {const i = $derived(r * W + c)}
+              {const v = $derived(game.board[i]!)}
+              {const filled = $derived(v !== UNKNOWN && v !== MARK_X)}
               <div
                 id="cell-{i}"
                 role="gridcell"
-                class="cell"
-                class:x={v === MARK_X && !game.solved}
-                class:hl={!filled && (r === hlRow || c === hlCol)}
-                class:t5r={(c + 1) % 5 === 0 && c < W - 1}
-                class:t5b={(r + 1) % 5 === 0 && r < H - 1}
-                class:wrong={wrong.has(i)}
-                class:undet={undetermined.has(i)}
-                class:hint-line={r === hintRow || c === hintCol}
-                class:hint-cell={hint?.cell === i}
-                class:cursor={focused && i === cursor && hover === null}
+                class={[
+                  'cell',
+                  {
+                    x: v === MARK_X && !game.solved,
+                    hl: !filled && (r === hlRow || c === hlCol),
+                    t5r: (c + 1) % 5 === 0 && c < W - 1,
+                    t5b: (r + 1) % 5 === 0 && r < H - 1,
+                    wrong: wrong.has(i),
+                    undet: undetermined.has(i),
+                    'hint-line': r === hintRow || c === hintCol,
+                    'hint-cell': hint?.cell === i,
+                    cursor: focused && i === cursor && hover === null,
+                  },
+                ]}
                 style:background={filled ? palette[v - 1] : undefined}
                 aria-label={cellLabel(i)}
                 data-v={v}
