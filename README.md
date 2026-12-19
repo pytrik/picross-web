@@ -23,10 +23,10 @@ no guessing.
 - **Puzzle editor**: draw your own puzzle, check that it can be solved by
   logic alone, then play it or share its link.
 - Undo/redo, a Hint button, mistake checks and one-click clearing, optional
-  line totals, dimmed clues for finished runs,
-  impossible-line warnings, optional auto-X for finished lines, a run counter
-  while dragging, timer, keyboard play, touch support with pinch-zoom, and
-  light/dark theme.
+  line totals, row/column highlighting you can pin, dimmed clues for finished
+  runs, impossible-line warnings, optional auto-X for finished lines, a run
+  counter while dragging, timer, keyboard play, touch support with pinch-zoom,
+  and light/dark theme.
 
 **Play it at <https://picross-web.pytrik.workers.dev>**, or download the
 offline `index.html` from the [latest release](https://github.com/pytrik/picross-web/releases/latest).
@@ -146,8 +146,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
 The workflow audits the dependencies, checks the tag matches `package.json`,
-type-checks, runs unit
-and e2e tests, builds, runs `wrangler deploy`, and attaches
+type-checks, runs unit and e2e tests, builds, runs `wrangler deploy`, and attaches
 `picross-web-vX.Y.Z.zip` (the offline `index.html`) to a GitHub Release. If
 any check fails nothing is deployed; the Playwright report is uploaded as a
 workflow artifact.

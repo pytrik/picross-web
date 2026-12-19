@@ -2,8 +2,8 @@ name: Deploy and Release
 
 # Tag a commit `vX.Y.Z` and push the tag to trigger this:
 #   git tag v0.1.0 && git push origin v0.1.0
-# It audits the dependencies, type-checks, unit-tests and builds dist/index.html, runs the Playwright
-# e2e tests against that build, then deploys it to Cloudflare Workers (static
+# It audits the dependencies, type-checks, unit-tests and builds
+# dist/index.html, runs the Playwright e2e tests against that build, then deploys it to Cloudflare Workers (static
 # assets) and attaches a zipped copy to a GitHub Release. This workflow is the
 # only deploy path: nothing deploys from a developer machine.
 #

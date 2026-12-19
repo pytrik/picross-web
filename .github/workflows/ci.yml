@@ -1,8 +1,8 @@
 name: CI
 
 # Dependency audit, type-check, unit tests, build and e2e tests on every branch
-# push and pull request. Tag pushes are handled by deploy.yml (which runs the same checks
-# before deploying). Uses no secrets, so it is safe for fork PRs.
+# push and pull request. Tag pushes are handled by deploy.yml (which runs the
+# same checks before deploying). Uses no secrets, so it is safe for fork PRs.
 on:
   push:
     branches: ['**']

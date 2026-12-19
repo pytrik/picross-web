@@ -1,6 +1,6 @@
 # Picross Web — Specification
 
-Status: **v1 in progress**: 0.6.0 is live at
+Status: **v1 in progress**: 0.7.0 is live at
 <https://picross-web.pytrik.workers.dev>; database puzzles (§1.3) are
 specified (§11) but not implemented yet. v1 is finished when §1.4 is met, and ships as
 **1.0.0**.
@@ -18,7 +18,7 @@ hash format version (`p=1.`, §4.2) and the progress record version (`"v": 1`,
 
 ### 1.1 v1
 
-Implemented (0.5.0):
+Implemented (as of 0.7.0):
 
 - Randomly generated, multi-color nonogram ("picross") puzzles.
 - Every generated puzzle has a **unique solution reachable by line logic alone**
@@ -32,6 +32,8 @@ Implemented (0.5.0):
 - Hint (§6.9), difficulty rating with a target difficulty (§5.5), and
   picture-like grid styles (§5.6), added in 0.5.0.
 - Puzzle editor (§6.10), added in 0.6.0.
+- Clear mistakes and line totals (§6.5), pinned lines and cell outlines that
+  show on every preset color (§6.6), added in 0.7.0.
 
 Still to do: database puzzles (§1.3, specified in §11). With those,
 everything except database puzzles keeps working offline from the single
@@ -905,7 +907,7 @@ src/
   components/
     Board.svelte        clues + grid, sizing, zoom/pan, pointer/keyboard input
     NewPuzzleDialog.svelte
-    OptionsDialog.svelte  assist options (§6.5)
+    OptionsDialog.svelte  theme, assist options, line totals (§6.5)
     RecentDialog.svelte   recent puzzles list + thumbnails (§6.8)
     EditorView.svelte     editor toolbar, status, board (§6.10)
     GridFields.svelte     size, colors, palette fields (New puzzle, Grid…)
@@ -913,7 +915,8 @@ src/
   lib/
     puzzle/             pure logic, no DOM/Svelte
       types.ts          PuzzleDef, Clue, constants
-      clues.ts          solution → clues; board → clue dimming, win check
+      clues.ts          solution → clues, minimum length; board → clue dimming,
+                        win check
       codec.ts          bit packing, base64url, hash encode/decode, validation
       key.ts            FNV-1a puzzle key
       solver.ts         line solver (§5.3), line feasibility (§6.5)
@@ -930,7 +933,7 @@ src/
       editor.svelte.ts  Editor: draft, strokes, undo, status, export (§6.10)
       board-model.ts    what Board.svelte needs from a Game or an Editor
       progress.ts       localStorage records + LRU (§7), recent list (§6.8)
-      settings.ts       last-used options + theme
+      settings.ts       last-used options + UI prefs (§7.3)
       history.ts        undo/redo stack
       storage.ts        safe localStorage access
     source/
@@ -994,7 +997,8 @@ Triggered on push of tags `v*.*.*`. Actions on their current Node 24 majors (che
 1. **build**: `npm audit` on the lockfile, before anything is installed (any
    known vulnerability fails the run, whatever its severity and including dev
    dependencies, so nothing is built or deployed until it is fixed; an
-   unreachable registry fails it too) → `npm ci` → tag must equal `v` + `package.json` version →
+   unreachable registry fails it too) → `npm ci` → tag must equal `v` +
+   `package.json` version →
    `npm run check` → `npm test` → `npm run build` → Playwright e2e against
    the build (report uploaded on failure) → upload `dist/`.
 2. **deploy**: `npx wrangler deploy` with secrets `CLOUDFLARE_API_TOKEN`
