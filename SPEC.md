@@ -852,9 +852,10 @@ record (bad size, palette, cell data) loads as a new empty draft.
 
 - Svelte 5 + TypeScript, built with the `single-file-svelte-app` esbuild
   pipeline (no Vite).
-- **TypeScript pinned to `^6`**: `svelte-check` 4.x and `svelte-preprocess`
-  6.x declare `typescript: ^5 || ^6` peers; TS 7 is not supported by them yet.
-- Node 24 LTS for local development and CI.
+- **TypeScript pinned to `^6`**: `svelte-preprocess` 6.x declares
+  `typescript: ^5 || ^6` as its peer and doesn't support TS 7 yet
+  (`svelte-check` does since 4.8).
+- Node 26 LTS for local development and CI.
 
 ### 10.2 Module layout
 
@@ -951,7 +952,10 @@ MAY be added later.
 
 Triggered on push of tags `v*.*.*`. Actions on their current Node 24 majors (checkout v7, setup-node v7, upload-artifact v7, download-artifact v8, action-gh-release v3).
 
-1. **build**: `npm ci` → tag must equal `v` + `package.json` version →
+1. **build**: `npm audit` on the lockfile, before anything is installed (any
+   known vulnerability fails the run, whatever its severity and including dev
+   dependencies, so nothing is built or deployed until it is fixed; an
+   unreachable registry fails it too) → `npm ci` → tag must equal `v` + `package.json` version →
    `npm run check` → `npm test` → `npm run build` → Playwright e2e against
    the build (report uploaded on failure) → upload `dist/`.
 2. **deploy**: `npx wrangler deploy` with secrets `CLOUDFLARE_API_TOKEN`
@@ -968,7 +972,7 @@ and release) on every branch push and pull request, with no secrets.
 
 ### 10.7 Testing
 
-`node --test` running `*.test.ts` directly (Node 24 type stripping). Rune
+`node --test` running `*.test.ts` directly (Node 26 type stripping). Rune
 modules (`*.svelte.ts`) are compiled on the fly by a Node loader hook
 (`tests/register-svelte.mjs` → `svelte-hooks.mjs`: esbuild strips types, then
 `svelte/compiler` `compileModule`). Required coverage:

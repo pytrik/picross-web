@@ -94,7 +94,7 @@ Your drawing is saved in the browser and is still there next time.
 
 ## Development
 
-Requires Node 24 LTS.
+Requires Node 26 LTS.
 
 ```bash
 npm install
@@ -111,12 +111,14 @@ The e2e tests (`tests/e2e/`) run against the production build using your
 installed Google Chrome (`channel: 'chrome'`), so no Playwright browser
 download is needed. `npx playwright test --ui` is handy while writing tests.
 
-CI (`.github/workflows/ci.yml`) runs the type check, unit tests, build and e2e
-tests on every branch push and pull request.
+CI (`.github/workflows/ci.yml`) runs a dependency audit, the type check, unit
+tests, build and e2e tests on every branch push and pull request. Any known
+vulnerability (`npm audit`, every severity, dev tools included) fails CI and
+blocks a release; fix it with `npm audit fix` or `npm update`.
 
 Built with Svelte 5 + TypeScript and a small custom esbuild pipeline
 (`scripts/build.mjs`) that inlines all JS and CSS into one HTML file.
-TypeScript stays on 6.x until `svelte-check` supports 7.
+TypeScript stays on 6.x until `svelte-preprocess` supports 7.
 
 ## Deployment
 
@@ -133,7 +135,8 @@ time), commit, then tag that exact version:
 git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
-The workflow checks the tag matches `package.json`, type-checks, runs unit
+The workflow audits the dependencies, checks the tag matches `package.json`,
+type-checks, runs unit
 and e2e tests, builds, runs `wrangler deploy`, and attaches
 `picross-web-vX.Y.Z.zip` (the offline `index.html`) to a GitHub Release. If
 any check fails nothing is deployed; the Playwright report is uploaded as a

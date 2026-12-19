@@ -2,7 +2,7 @@ name: Deploy and Release
 
 # Tag a commit `vX.Y.Z` and push the tag to trigger this:
 #   git tag v0.1.0 && git push origin v0.1.0
-# It type-checks, unit-tests and builds dist/index.html, runs the Playwright
+# It audits the dependencies, type-checks, unit-tests and builds dist/index.html, runs the Playwright
 # e2e tests against that build, then deploys it to Cloudflare Workers (static
 # assets) and attaches a zipped copy to a GitHub Release. This workflow is the
 # only deploy path: nothing deploys from a developer machine.
@@ -30,8 +30,14 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
+
+      # Any known vulnerability, dev tools included, stops the run. Reads only
+      # the lockfile, so nothing vulnerable is installed first. Fix with
+      # `npm audit fix` or `npm update`.
+      - name: Check dependencies for vulnerabilities
+        run: npm audit --package-lock-only --audit-level=low
 
       - run: npm ci
 
@@ -79,7 +85,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
 
       - run: npm ci

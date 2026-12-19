@@ -35,8 +35,8 @@ file holds the non-obvious things learned while building it.
   - relative imports **must include the `.ts` extension**;
   - only erasable syntax (`erasableSyntaxOnly`): no `enum`, `namespace`, or
     constructor parameter properties.
-- TypeScript is pinned to `^6`: `svelte-check` / `svelte-preprocess` don't
-  support TS 7 yet. TS 6 also type-checks side-effect imports, hence the
+- TypeScript is pinned to `^6`: `svelte-preprocess` doesn't support TS 7
+  yet (`svelte-check` does). TS 6 also type-checks side-effect imports, hence the
   `declare module '*.css'` in `src/global.d.ts`.
 - `*.svelte.ts` (rune modules) can't run under plain Node. `npm test` preloads
   `tests/register-svelte.mjs`, a loader hook that compiles them (esbuild strips
@@ -98,6 +98,10 @@ file holds the non-obvious things learned while building it.
 
 ### CI
 
+- Both workflows run `npm audit` on the lockfile first and fail on any known
+  vulnerability, dev dependencies included. A run can therefore go red without
+  a code change when a new advisory lands: update the package, don't lower
+  the audit level.
 - CI relies on Google Chrome being preinstalled on GitHub's `ubuntu-latest`
   runners. `ubuntu-latest` moves to Ubuntu 26 from 2026-10-19; if e2e breaks
   with "browser not found", pin `runs-on: ubuntu-24.04` or add
